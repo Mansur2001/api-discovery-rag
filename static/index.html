@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API Discovery</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">API Discovery</p>
+      <h1>Search 5,559 APIs</h1>
+      <p class="lede">Compare similarity ranking with QoS-aware TOPSIS. No API key required.</p>
+    </div>
+    <div id="status" class="status">Loading catalog…</div>
+  </header>
+
+  <form id="search-form" class="search-panel">
+    <label class="grow">
+      Query
+      <input id="query" name="query" type="search" placeholder="weather forecast, payment, send SMS…" required />
+    </label>
+    <label>
+      Category
+      <select id="category">
+        <option value="">All categories</option>
+      </select>
+    </label>
+    <label>
+      Top-K
+      <input id="top-k" type="number" min="3" max="50" value="10" />
+    </label>
+    <label>
+      Retrieval
+      <select id="backend">
+        <option value="bm25">BM25</option>
+      </select>
+    </label>
+    <button type="submit">Search</button>
+  </form>
+
+  <p id="message" class="message" hidden></p>
+
+  <section id="results" class="results" hidden>
+    <div class="explanations">
+      <article>
+        <h2>Baseline</h2>
+        <p id="baseline-explanation"></p>
+      </article>
+      <article>
+        <h2>QoS-aware</h2>
+        <p id="qos-explanation"></p>
+      </article>
+    </div>
+    <div class="columns">
+      <section>
+        <div class="column-head">
+          <h2>Ranked by similarity</h2>
+          <div class="pager">
+            <button type="button" id="baseline-prev">Prev</button>
+            <span id="baseline-page">Page 1</span>
+            <button type="button" id="baseline-next">Next</button>
+          </div>
+        </div>
+        <div id="baseline-list"></div>
+      </section>
+      <section>
+        <div class="column-head">
+          <h2>Ranked by TOPSIS</h2>
+          <div class="pager">
+            <button type="button" id="qos-prev">Prev</button>
+            <span id="qos-page">Page 1</span>
+            <button type="button" id="qos-next">Next</button>
+          </div>
+        </div>
+        <div id="qos-list"></div>
+      </section>
+    </div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+:root {
+  --bg: #f4f1ea;
+  --ink: #1d2433;
+  --muted: #5d6678;
+  --card: #fffdf8;
+  --line: #ddd4c4;
+  --accent: #0f6e56;
+  --accent-ink: #ffffff;
+  --chip: #e7efe9;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+.topbar, .search-panel, .results, .message {
+  width: min(1180px, calc(100% - 32px));
+  margin: 0 auto;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 32px 0 16px;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+h1, h2 { margin: 0 0 8px; }
+.lede, .status, .message { color: var(--muted); }
+.status {
+  align-self: start;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  min-width: 220px;
+}
+.search-panel {
+  display: grid;
+  grid-template-columns: 2fr 1fr 0.6fr 0.8fr auto;
+  gap: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+label { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+input, select, button {
+  font: inherit;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+}
+button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  cursor: pointer;
+  align-self: end;
+}
+.message { margin-top: 16px; }
+.results { padding: 24px 0 48px; }
+.explanations, .columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.explanations article, .card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+}
+.column-head, .pager, .meta, .metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.column-head { margin: 18px 0 10px; }
+.pager button { padding: 6px 10px; }
+.card { margin-bottom: 10px; }
+.card h3 { margin: 0; font-size: 1rem; }
+.chip {
+  background: var(--chip);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+.metrics { margin-top: 8px; color: var(--muted); font-size: 0.85rem; }
+.details { margin-top: 8px; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 860px) {
+  .topbar, .search-panel, .explanations, .columns { grid-template-columns: 1fr; display: grid; }
+  .topbar { display: grid; }
+}

@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-PORT="${PORT:-8501}"
+PORT="${PORT:-8000}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-if [[ -x "${ROOT}/.venv/bin/streamlit" ]]; then
-  STREAMLIT="${ROOT}/.venv/bin/streamlit"
+if [[ -x "${ROOT}/.venv/bin/uvicorn" ]]; then
+  UVICORN="${ROOT}/.venv/bin/uvicorn"
 else
-  STREAMLIT="streamlit"
+  UVICORN="uvicorn"
 fi
-exec "${STREAMLIT}" run "${ROOT}/app.py" \
-  --server.port "${PORT}" \
-  --server.address 0.0.0.0 \
-  --server.headless true \
-  --browser.gatherUsageStats false
+exec "${UVICORN}" api:app --host 0.0.0.0 --port "${PORT}"

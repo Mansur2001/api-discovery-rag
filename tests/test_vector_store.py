@@ -1,7 +1,8 @@
-"""Tests for ChromaDB indexing and retrieval."""
+"""Tests for optional ChromaDB indexing and retrieval."""
 
-from vector_store import VectorStore
-from tests.conftest import KeywordEmbeddingFunction
+import pytest
+
+pytest.importorskip("chromadb")
 
 
 def test_index_and_query_returns_relevant_api(vector_store):
@@ -29,12 +30,6 @@ def test_reset_clears_index(vector_store, sample_records):
     assert vector_store.is_complete(4)
 
 
-def test_query_clamps_top_k_to_collection_size(tmp_path, sample_records):
-    store = VectorStore(
-        persist_dir=str(tmp_path / "chroma2"),
-        embedding_function=KeywordEmbeddingFunction(),
-        collection_name="clamp_collection",
-    )
-    store.build_index(sample_records[0][:2])
-    results = store.query("sms", top_k=10)
-    assert len(results) == 2
+def test_query_clamps_top_k_to_collection_size(vector_store):
+    results = vector_store.query("sms", top_k=10)
+    assert len(results) == 4

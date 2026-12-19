@@ -1,9 +1,9 @@
-"""Streamlit app entry point. Wires the discovery pipeline into the dashboard."""
+"""Optional Streamlit dashboard. Requires the local extra dependencies."""
 
 from __future__ import annotations
 
 import traceback
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 import streamlit as st
@@ -12,6 +12,7 @@ from config import API_BASE_URL
 from llm_provider import fetch_available_models
 from pipeline import DiscoveryService
 from ranker import BaselineRankedResult, QoSRankedResult
+from retrieval import chroma_available
 from ui_components import (
     render_error,
     render_no_results,
@@ -29,10 +30,11 @@ st.set_page_config(
 
 @st.cache_resource(show_spinner="Loading API discovery service...")
 def init_service() -> DiscoveryService:
-    """Load datasets and the local vector index. Cached across reruns."""
-    service = DiscoveryService(auto_index=False)
-    if not service.vector_store.is_complete(len(service.no_qos_records)):
-        progress_bar = st.progress(0, text="Indexing APIs into vector database...")
+    """Load datasets and the local retrieval index. Cached across reruns."""
+    backend = "chroma" if chroma_available() else "bm25"
+    service = DiscoveryService(auto_index=False, backend=backend)
+    if not service.retriever.is_complete(len(service.no_qos_records)):
+        progress_bar = st.progress(0, text="Indexing APIs...")
 
         def update_progress(fraction: float) -> None:
             progress_bar.progress(fraction, text=f"Indexing... {fraction * 100:.0f}%")
@@ -57,7 +59,6 @@ def _api_search(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hydrate_results(payload: dict[str, Any]) -> dict[str, Any]:
-    """Convert API JSON payloads back into ranking dataclasses for the UI."""
     return {
         "baseline_results": [
             BaselineRankedResult(**item) for item in payload.get("baseline_results", [])
@@ -72,9 +73,9 @@ def _hydrate_results(payload: dict[str, Any]) -> dict[str, Any]:
 def run_local_pipeline(
     service: DiscoveryService,
     query: str,
-    model_id: Optional[str],
+    model_id: str | None,
     top_k: int,
-    category_filter: Optional[str],
+    category_filter: str | None,
 ) -> dict[str, Any]:
     return service.search(
         query=query,
@@ -86,7 +87,6 @@ def run_local_pipeline(
 
 
 def main() -> None:
-    """Main Streamlit app function."""
     using_api = bool(API_BASE_URL)
     service = None
     categories: list[str] = []
@@ -111,7 +111,7 @@ def main() -> None:
     except Exception:
         render_error(
             "Failed to initialize the discovery service. "
-            "If you are using the local index, try deleting chroma_db/ and restarting.",
+            "If you are using the local Chroma index, try deleting chroma_db/ and restarting.",
             context=traceback.format_exc(),
         )
         st.stop()

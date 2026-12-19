@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 
@@ -63,7 +63,7 @@ class OpenAICompatibleProvider:
         base_url: str,
         api_key: str,
         timeout: float = 60.0,
-        client: Optional[httpx.Client] = None,
+        client: httpx.Client | None = None,
     ):
         if not base_url:
             raise LLMAuthError("LLM base URL is not set")
@@ -190,9 +190,9 @@ def _extract_message_content(result: dict[str, Any]) -> str:
 
 
 def get_provider(
-    model_id: Optional[str] = None,
-    settings: Optional[LLMSettings] = None,
-    client: Optional[httpx.Client] = None,
+    model_id: str | None = None,
+    settings: LLMSettings | None = None,
+    client: httpx.Client | None = None,
 ) -> RetrievalOnlyProvider | OpenAICompatibleProvider:
     """Factory: return an OpenAI-compatible provider or the retrieval-only fallback."""
     resolved = settings or get_llm_settings()
