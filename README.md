@@ -44,6 +44,12 @@ Start the dashboard (retrieval-only by default):
 streamlit run app.py
 ```
 
+Hosted runs should bind the platform `PORT` on all interfaces:
+
+```bash
+./start.sh
+```
+
 The first launch downloads `all-MiniLM-L6-v2` and builds `chroma_db/`. Later launches reuse the persisted index.
 
 Start the REST API:

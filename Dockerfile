@@ -3,7 +3,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    LLM_MODE=auto
+    LLM_MODE=auto \
+    PORT=8501
 
 WORKDIR /app
 
@@ -18,6 +19,6 @@ RUN pip install --upgrade pip \
 
 COPY . .
 
-EXPOSE 8000 8501
+EXPOSE 8501
 
-CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "streamlit run app.py --server.port ${PORT:-8501} --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false"]
