@@ -1,10 +1,15 @@
 """Centralized configuration. Constants, paths, and environment loading."""
 
+from __future__ import annotations
+
 import os
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass
@@ -14,10 +19,10 @@ PROJECT_ROOT = Path(__file__).parent
 DATA_DIR = PROJECT_ROOT / "data"
 NO_QOS_PATH = DATA_DIR / "api_repo.no_qos.jsonl"
 WITH_QOS_PATH = DATA_DIR / "api_repo.with_qos.jsonl"
-CHROMA_PERSIST_DIR = str(PROJECT_ROOT / "chroma_db")
+CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", str(PROJECT_ROOT / "chroma_db"))
 
 # Embedding model (sentence-transformers, runs locally)
-EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2")
 
 # Default retrieval/ranking settings
 DEFAULT_TOP_K = 10
@@ -33,49 +38,120 @@ TOPSIS_WEIGHTS = {
 }
 TOPSIS_COST_CRITERIA = {"rt_ms"}
 
-# Azure AI Foundry configuration
-AZURE_AI_ENDPOINT = os.getenv("AZURE_AI_ENDPOINT", "")
-AZURE_AI_KEY = os.getenv("AZURE_AI_KEY", "")
+# OpenAI-compatible LLM defaults
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_LLM_MODEL = "gpt-4o-mini"
+DEFAULT_LLM_TIMEOUT = 60.0
+LOCAL_DUMMY_API_KEY = "not-needed"
 
-# Alternative: Use Azure credential for authentication
-USE_AZURE_CREDENTIAL = os.getenv("USE_AZURE_CREDENTIAL", "false").lower() == "true"
-
-# OpenAI API fallback (if Azure AI Foundry doesn't work)
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-USE_OPENAI = os.getenv("USE_OPENAI", "false").lower() == "true"
+# Optional: Streamlit can call the FastAPI service instead of embedding locally
+API_BASE_URL = os.getenv("API_BASE_URL", "").rstrip("/")
 
 
-def get_api_key(env_key: str) -> str:
-    """Get API key from environment or Streamlit secrets."""
-    value = os.getenv(env_key, "")
+def get_env(key: str, default: str = "") -> str:
+    """Read an environment variable, then Streamlit secrets if already imported."""
+    value = os.getenv(key, "")
     if value:
         return value
-    try:
-        import streamlit as st
-        return st.secrets.get(env_key, "")
-    except Exception:
+    if "streamlit" in sys.modules:
+        try:
+            import streamlit as st
+
+            secret = st.secrets.get(key, "")
+            if secret:
+                return str(secret)
+        except Exception:
+            pass
+    return default
+
+
+def normalize_base_url(url: str) -> str:
+    """Ensure an OpenAI-compatible base URL ends with /v1."""
+    cleaned = url.strip().rstrip("/")
+    if not cleaned:
         return ""
+    if cleaned.endswith("/v1"):
+        return cleaned
+    return f"{cleaned}/v1"
 
 
-def get_azure_endpoint() -> str:
-    """Get Azure AI endpoint from environment or Streamlit secrets."""
-    value = AZURE_AI_ENDPOINT
-    if value:
-        return value
+@dataclass(frozen=True)
+class LLMSettings:
+    """Resolved LLM runtime settings."""
+
+    enabled: bool
+    base_url: str
+    api_key: str
+    model: str
+    timeout: float
+    reason: str
+
+
+def get_llm_settings() -> LLMSettings:
+    """Resolve provider settings from the current environment.
+
+    Modes:
+    - auto (default): use LLM_BASE_URL, else OPENAI_API_KEY / LLM_API_KEY,
+      else retrieval-only fallback.
+    - off / retrieval_only: never call an LLM.
+    - on: require a configured endpoint or API key; otherwise stay retrieval-only.
+    """
+    mode = (get_env("LLM_MODE", "auto") or "auto").strip().lower()
+    base_url = get_env("LLM_BASE_URL", "")
+    api_key = get_env("LLM_API_KEY") or get_env("OPENAI_API_KEY")
+    model = get_env("LLM_MODEL", DEFAULT_LLM_MODEL) or DEFAULT_LLM_MODEL
+    timeout_raw = get_env("LLM_TIMEOUT", str(DEFAULT_LLM_TIMEOUT)) or str(DEFAULT_LLM_TIMEOUT)
     try:
-        import streamlit as st
-        return st.secrets.get("AZURE_AI_ENDPOINT", "")
-    except Exception:
-        return ""
+        timeout = float(timeout_raw)
+    except ValueError:
+        timeout = DEFAULT_LLM_TIMEOUT
 
+    if mode in {"off", "retrieval", "retrieval_only", "none", "false", "0"}:
+        return LLMSettings(
+            enabled=False,
+            base_url="",
+            api_key="",
+            model=model,
+            timeout=timeout,
+            reason="LLM generation disabled (LLM_MODE=off). Retrieval-only mode is active.",
+        )
 
-def get_azure_key() -> str:
-    """Get Azure AI key from environment or Streamlit secrets."""
-    value = AZURE_AI_KEY
-    if value:
-        return value
-    try:
-        import streamlit as st
-        return st.secrets.get("AZURE_AI_KEY", "")
-    except Exception:
-        return ""
+    if base_url:
+        resolved_url = normalize_base_url(base_url)
+        return LLMSettings(
+            enabled=True,
+            base_url=resolved_url,
+            api_key=api_key or LOCAL_DUMMY_API_KEY,
+            model=model,
+            timeout=timeout,
+            reason=f"Using OpenAI-compatible endpoint {resolved_url}",
+        )
+
+    if api_key:
+        return LLMSettings(
+            enabled=True,
+            base_url=DEFAULT_OPENAI_BASE_URL,
+            api_key=api_key,
+            model=model,
+            timeout=timeout,
+            reason="Using OpenAI-compatible cloud API",
+        )
+
+    if mode in {"on", "llm", "openai", "true", "1"}:
+        reason = (
+            "LLM_MODE requests generation, but neither LLM_BASE_URL nor "
+            "OPENAI_API_KEY / LLM_API_KEY is set. Retrieval-only mode is active."
+        )
+    else:
+        reason = (
+            "No LLM_BASE_URL or API key configured. "
+            "Retrieval-only mode is active so the dashboard works without a paid key."
+        )
+    return LLMSettings(
+        enabled=False,
+        base_url="",
+        api_key="",
+        model=model,
+        timeout=timeout,
+        reason=reason,
+    )
