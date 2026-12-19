@@ -44,13 +44,14 @@ def rank_baseline(
 ) -> list[BaselineRankedResult]:
     """Rank by cosine similarity only (preserves retrieval order)."""
     ranked = []
-    for i, rr in enumerate(retrieval_results, 1):
+    rank = 1
+    for rr in retrieval_results:
         rec = no_qos_map.get(rr.api_id)
         if rec is None:
             continue
         ranked.append(
             BaselineRankedResult(
-                rank=i,
+                rank=rank,
                 api_id=rr.api_id,
                 name=rec.name,
                 category=rec.category,
@@ -60,6 +61,7 @@ def rank_baseline(
                 similarity_score=round(rr.similarity_score, 4),
             )
         )
+        rank += 1
     return ranked
 
 

@@ -1,12 +1,10 @@
-streamlit>=1.31.0
-chromadb>=0.4.22
-sentence-transformers>=2.5.0
-numpy>=1.24.0,<2.0.0
+streamlit>=1.50.0
+chromadb>=1.0.0
+sentence-transformers>=3.0.0
+numpy>=1.26.0
 python-dotenv>=1.0.0
-requests>=2.31.0
-
-# LangChain stack for Azure AI Foundry
-langchain>=0.1.0
-langchain-core>=0.1.0
-azure-ai-inference>=1.0.0b1
-azure-identity>=1.15.0
+httpx>=0.27.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.0.0
+pytest>=8.0.0

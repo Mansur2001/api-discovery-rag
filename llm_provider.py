@@ -1,242 +1,226 @@
-"""Azure LLM interface supporting both Azure OpenAI and Azure AI Foundry."""
+"""Provider-agnostic LLM interface for OpenAI-compatible servers and cloud APIs."""
 
-from typing import Optional
-import requests
-import json
+from __future__ import annotations
 
-from config import get_azure_endpoint, get_azure_key, USE_AZURE_CREDENTIAL, OPENAI_API_KEY, USE_OPENAI
+from typing import Any, Optional
+
+import httpx
+
+from config import LLMSettings, get_llm_settings
 
 
 class LLMError(Exception):
     """Base exception for LLM errors."""
-    pass
 
 
 class LLMAuthError(LLMError):
     """Invalid or missing credentials."""
-    pass
 
 
 class LLMConnectionError(LLMError):
     """Network or API connectivity errors."""
-    pass
 
 
 class LLMRateLimitError(LLMError):
     """Rate limit exceeded."""
-    pass
 
 
-class AzureProvider:
-    """Unified Azure provider supporting both Azure OpenAI and Azure AI Foundry."""
+class RetrievalOnlyProvider:
+    """No-LLM fallback used when no endpoint or API key is configured."""
 
-    def __init__(self, model_id: str, endpoint: Optional[str] = None, api_key: Optional[str] = None):
-        """Initialize Azure provider.
+    def __init__(self, reason: str = ""):
+        self._model_id = "retrieval-only"
+        self._reason = reason or "Retrieval-only mode"
 
-        Args:
-            model_id: The model deployment name
-            endpoint: Azure endpoint URL (uses config if not provided)
-            api_key: Azure API key (uses config if not provided)
-        """
-        self._model_id = model_id
-        self._endpoint = endpoint or get_azure_endpoint()
-        self._api_key = api_key or get_azure_key()
+    @property
+    def model_id(self) -> str:
+        return self._model_id
 
-        if not self._endpoint:
-            raise LLMAuthError("AZURE_AI_ENDPOINT not set")
-        if not USE_AZURE_CREDENTIAL and not self._api_key:
-            raise LLMAuthError("AZURE_AI_KEY not set")
-
-        # Detect endpoint type
-        self._is_openai_service = "openai.azure.com" in self._endpoint
-
-    def generate(self, prompt: str, max_tokens: int = 1024, temperature: float = 0.3) -> str:
-        """Generate text using Azure."""
-        try:
-            if self._is_openai_service:
-                return self._generate_openai_service(prompt, max_tokens, temperature)
-            else:
-                return self._generate_ai_foundry(prompt, max_tokens, temperature)
-        except LLMError:
-            raise
-        except Exception as e:
-            raise LLMError(f"Azure generation error: {e}")
-
-    def _generate_openai_service(self, prompt: str, max_tokens: int, temperature: float) -> str:
-        """Generate using Azure OpenAI Service endpoint."""
-        # Azure OpenAI format: https://{resource}.openai.azure.com/openai/deployments/{deployment}/chat/completions?api-version=2024-02-15-preview
-        url = f"{self._endpoint.rstrip('/')}/openai/deployments/{self._model_id}/chat/completions"
-
-        headers = {
-            "Content-Type": "application/json",
-            "api-key": self._api_key,
-        }
-
-        params = {
-            "api-version": "2024-02-15-preview"
-        }
-
-        payload = {
-            "messages": [
-                {"role": "system", "content": "You are a helpful API recommendation assistant."},
-                {"role": "user", "content": prompt}
-            ],
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
-
-        return self._make_request(url, headers, params, payload)
-
-    def _generate_ai_foundry(self, prompt: str, max_tokens: int, temperature: float) -> str:
-        """Generate using Azure AI Foundry endpoint."""
-        # Try multiple endpoint formats for AI Foundry
-        formats = [
-            f"{self._endpoint.rstrip('/')}/chat/completions",  # Direct chat endpoint
-            f"{self._endpoint.rstrip('/')}/models/{self._model_id}/chat/completions",  # Model-specific
-        ]
-
-        headers = {
-            "Content-Type": "application/json",
-            "api-key": self._api_key,
-        }
-
-        # Try multiple API versions
-        api_versions = ["2024-02-01", "2024-03-01-preview", "2024-05-01-preview"]
-
-        payload = {
-            "messages": [
-                {"role": "system", "content": "You are a helpful API recommendation assistant."},
-                {"role": "user", "content": prompt}
-            ],
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
-
-        # Try each combination
-        last_error = None
-        for url in formats:
-            for version in api_versions:
-                try:
-                    params = {"api-version": version}
-                    return self._make_request(url, headers, params, payload)
-                except LLMError as e:
-                    last_error = e
-                    continue
-
-        # If all attempts failed, raise the last error
-        if last_error:
-            raise last_error
-        raise LLMError("All AI Foundry endpoint formats failed")
-
-    def _make_request(self, url: str, headers: dict, params: dict, payload: dict) -> str:
-        """Make HTTP request and parse response."""
-        response = requests.post(url, headers=headers, params=params, json=payload, timeout=60)
-
-        # Handle error responses
-        if response.status_code == 401:
-            raise LLMAuthError(f"Azure authentication failed: {response.text}")
-        elif response.status_code == 429:
-            raise LLMRateLimitError(f"Azure rate limit exceeded: {response.text}")
-        elif response.status_code >= 400:
-            error_detail = response.text
-            try:
-                error_json = response.json()
-                error_detail = error_json.get("error", {}).get("message", error_detail)
-            except:
-                pass
-            raise LLMError(f"Azure error (status {response.status_code}): {error_detail}")
-
-        # Parse successful response
-        response.raise_for_status()
-        result = response.json()
-
-        if "choices" in result and len(result["choices"]) > 0:
-            message = result["choices"][0].get("message", {})
-            return message.get("content", "")
-        else:
-            raise LLMError(f"Unexpected response format: {result}")
+    def generate(
+        self,
+        prompt: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.3,
+    ) -> str:
+        raise LLMError(
+            "Retrieval-only mode does not generate LLM text. "
+            "Configure LLM_BASE_URL or OPENAI_API_KEY / LLM_API_KEY to enable explanations."
+        )
 
     def is_available(self) -> tuple[bool, str]:
-        """Check if Azure is configured."""
-        if not self._endpoint:
-            return False, "AZURE_AI_ENDPOINT not set"
-        if not USE_AZURE_CREDENTIAL and not self._api_key:
-            return False, "AZURE_AI_KEY not set"
+        return True, self._reason
+
+    def list_models(self) -> list[dict[str, str]]:
+        return [{"model_id": self._model_id, "display_name": "Retrieval only (no LLM)"}]
+
+
+class OpenAICompatibleProvider:
+    """Chat-completions client for OpenAI, Ollama, llama.cpp, LM Studio, and similar servers."""
+
+    def __init__(
+        self,
+        model_id: str,
+        base_url: str,
+        api_key: str,
+        timeout: float = 60.0,
+        client: Optional[httpx.Client] = None,
+    ):
+        if not base_url:
+            raise LLMAuthError("LLM base URL is not set")
+        if not model_id:
+            raise LLMError("LLM model name is not set")
+        self._model_id = model_id
+        self._base_url = base_url.rstrip("/")
+        self._api_key = api_key or "not-needed"
+        self._timeout = timeout
+        self._client = client
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self._api_key}",
+            "Content-Type": "application/json",
+        }
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        url = f"{self._base_url}{path}"
+        try:
+            if self._client is not None:
+                response = self._client.request(method, url, headers=self._headers(), **kwargs)
+            else:
+                with httpx.Client(timeout=self._timeout) as client:
+                    response = client.request(method, url, headers=self._headers(), **kwargs)
+        except httpx.TimeoutException as exc:
+            raise LLMConnectionError(f"LLM request timed out: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise LLMConnectionError(f"LLM connection error: {exc}") from exc
+
+        if response.status_code in {401, 403}:
+            raise LLMAuthError(f"LLM authentication failed: {response.text}")
+        if response.status_code == 429:
+            raise LLMRateLimitError(f"LLM rate limit exceeded: {response.text}")
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                payload = response.json()
+                error = payload.get("error", payload)
+                if isinstance(error, dict):
+                    detail = error.get("message", detail)
+                elif isinstance(error, str):
+                    detail = error
+            except Exception:
+                pass
+            raise LLMError(f"LLM error (status {response.status_code}): {detail}")
+        return response
+
+    def generate(
+        self,
+        prompt: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.3,
+    ) -> str:
+        payload = {
+            "model": self._model_id,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You are a helpful API recommendation assistant.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        response = self._request("POST", "/chat/completions", json=payload)
+        try:
+            result = response.json()
+        except Exception as exc:
+            raise LLMError(f"LLM returned non-JSON content: {response.text}") from exc
+        return _extract_message_content(result)
+
+    def is_available(self) -> tuple[bool, str]:
+        if not self._base_url:
+            return False, "LLM base URL is not set"
+        if not self._model_id:
+            return False, "LLM model name is not set"
         return True, ""
 
+    def list_models(self) -> list[dict[str, str]]:
+        try:
+            response = self._request("GET", "/models")
+            payload = response.json()
+        except LLMError:
+            return [{"model_id": self._model_id, "display_name": self._model_id}]
 
-def fetch_available_models(endpoint: Optional[str] = None, api_key: Optional[str] = None) -> list[dict]:
-    """Fetch available models from Azure.
-
-    Returns:
-        List of dicts with 'model_id' and 'display_name' keys
-    """
-    endpoint = endpoint or get_azure_endpoint()
-    api_key = api_key or get_azure_key()
-
-    if not endpoint:
-        return []
-
-    is_openai_service = "openai.azure.com" in endpoint
-
-    try:
-        if is_openai_service:
-            # Azure OpenAI Service: fetch deployments
-            url = f"{endpoint.rstrip('/')}/openai/deployments"
-            params = {"api-version": "2024-02-15-preview"}
-        else:
-            # Azure AI Foundry: fetch models
-            url = f"{endpoint.rstrip('/')}/models"
-            params = {"api-version": "2024-02-01"}
-
-        headers = {"api-key": api_key}
-        response = requests.get(url, headers=headers, params=params, timeout=10)
-
-        if response.status_code == 200:
-            data = response.json()
-            models = []
-
-            # Parse response based on format
-            if isinstance(data, dict) and "data" in data:
-                for model in data["data"]:
-                    model_id = model.get("id") or model.get("model") or model.get("name")
-                    display_name = model.get("display_name") or model.get("friendly_name") or model_id
-                    if model_id:
-                        models.append({"model_id": model_id, "display_name": display_name})
-            elif isinstance(data, list):
-                for model in data:
-                    model_id = model.get("id") or model.get("model") or model.get("name")
-                    display_name = model.get("display_name") or model.get("friendly_name") or model_id
-                    if model_id:
-                        models.append({"model_id": model_id, "display_name": display_name})
-
-            if models:
-                return models
-    except Exception as e:
-        print(f"Warning: Could not fetch models from Azure: {e}")
-
-    # Fallback: Return common deployment names
-    return [
-        {"model_id": "gpt-35-turbo", "display_name": "GPT-3.5 Turbo"},
-        {"model_id": "gpt-4", "display_name": "GPT-4"},
-        {"model_id": "gpt-4o", "display_name": "GPT-4o"},
-        {"model_id": "gpt-4o-mini", "display_name": "GPT-4o Mini"},
-    ]
+        models: list[dict[str, str]] = []
+        raw_models = payload.get("data", payload if isinstance(payload, list) else [])
+        if isinstance(raw_models, list):
+            for item in raw_models:
+                if not isinstance(item, dict):
+                    continue
+                model_id = item.get("id") or item.get("model") or item.get("name")
+                if model_id:
+                    models.append({"model_id": str(model_id), "display_name": str(model_id)})
+        if not models:
+            models.append({"model_id": self._model_id, "display_name": self._model_id})
+        return models
 
 
-def get_provider(model_id: str) -> AzureProvider:
-    """Factory function: create Azure provider for the given model."""
-    return AzureProvider(model_id=model_id)
+def _extract_message_content(result: dict[str, Any]) -> str:
+    choices = result.get("choices") or []
+    if not choices:
+        raise LLMError(f"Unexpected LLM response format: {result}")
+    choice = choices[0] or {}
+    message = choice.get("message") or {}
+    content = message.get("content", choice.get("text", ""))
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, dict):
+                parts.append(str(part.get("text", "")))
+            else:
+                parts.append(str(part))
+        content = "".join(parts)
+    if content is None:
+        content = ""
+    return str(content).strip()
 
 
-def check_azure_availability() -> tuple[bool, str]:
-    """Check if Azure is configured."""
-    endpoint = get_azure_endpoint()
-    api_key = get_azure_key()
+def get_provider(
+    model_id: Optional[str] = None,
+    settings: Optional[LLMSettings] = None,
+    client: Optional[httpx.Client] = None,
+) -> RetrievalOnlyProvider | OpenAICompatibleProvider:
+    """Factory: return an OpenAI-compatible provider or the retrieval-only fallback."""
+    resolved = settings or get_llm_settings()
+    if not resolved.enabled:
+        return RetrievalOnlyProvider(reason=resolved.reason)
+    return OpenAICompatibleProvider(
+        model_id=model_id or resolved.model,
+        base_url=resolved.base_url,
+        api_key=resolved.api_key,
+        timeout=resolved.timeout,
+        client=client,
+    )
 
-    if not endpoint:
-        return False, "AZURE_AI_ENDPOINT not set"
-    if not USE_AZURE_CREDENTIAL and not api_key:
-        return False, "AZURE_AI_KEY not set"
 
-    return True, ""
+def fetch_available_models() -> list[dict[str, str]]:
+    """Return models from the configured endpoint, or the retrieval-only placeholder."""
+    settings = get_llm_settings()
+    provider = get_provider(settings=settings)
+    return provider.list_models()
+
+
+def llm_status() -> dict[str, Any]:
+    """Summarize the active LLM configuration for UI and health checks."""
+    settings = get_llm_settings()
+    return {
+        "enabled": settings.enabled,
+        "mode": "llm" if settings.enabled else "retrieval_only",
+        "base_url": settings.base_url,
+        "model": settings.model if settings.enabled else "retrieval-only",
+        "reason": settings.reason,
+    }

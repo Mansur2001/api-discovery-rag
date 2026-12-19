@@ -10,7 +10,6 @@ def build_baseline_prompt(
     if not ranked_results:
         return f'No APIs were found for the query: "{query}". Please try a different search.'
 
-    # Build table rows
     table_rows = []
     for r in ranked_results:
         table_rows.append(
@@ -47,7 +46,6 @@ def build_qos_aware_prompt(
     if not ranked_results:
         return f'No APIs were found for the query: "{query}". Please try a different search.'
 
-    # Build table rows
     table_rows = []
     for r in ranked_results:
         rt = f"{r.rt_ms:.2f}" if r.rt_ms is not None else "N/A"
@@ -87,3 +85,29 @@ Top result details:
 
 Explain in 2-3 sentences why "{top.name}" is ranked #1 considering both semantic relevance AND quality of service metrics.
 If this API differs from what pure similarity would have chosen, explain the QoS tradeoff that led to the re-ranking."""
+
+
+def build_retrieval_only_explanation(
+    query: str,
+    ranked_results: list[BaselineRankedResult] | list[QoSRankedResult],
+    mode: str,
+) -> str:
+    """Deterministic explanation used when no LLM is configured."""
+    if not ranked_results:
+        return f'No APIs were found for the query: "{query}".'
+
+    top = ranked_results[0]
+    if mode == "baseline":
+        return (
+            f'Retrieval-only mode: "{top.name}" is ranked #1 for "{query}" '
+            f"with similarity {top.similarity_score:.4f}. "
+            "Configure LLM_BASE_URL or an OpenAI-compatible API key to generate a narrative explanation."
+        )
+
+    qos_top = ranked_results[0]
+    latency = f"{qos_top.rt_ms:.2f} ms" if getattr(qos_top, "rt_ms", None) is not None else "N/A"
+    return (
+        f'Retrieval-only mode: "{qos_top.name}" is ranked #1 for "{query}" '
+        f"after TOPSIS re-ranking (score {qos_top.topsis_score:.4f}, latency {latency}). "
+        "Configure LLM_BASE_URL or an OpenAI-compatible API key to generate a narrative explanation."
+    )

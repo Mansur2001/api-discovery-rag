@@ -2,12 +2,10 @@
 
 import streamlit as st
 
-from config import DEFAULT_TOP_K, MIN_TOP_K, MAX_TOP_K
+from config import DEFAULT_TOP_K, MAX_TOP_K, MIN_TOP_K
+from llm_provider import llm_status
 from ranker import BaselineRankedResult, QoSRankedResult
-from llm_provider import get_provider, check_azure_availability
 
-
-# Method badge colors
 METHOD_COLORS = {
     "GET": "#28a745",
     "POST": "#007bff",
@@ -20,12 +18,9 @@ METHOD_COLORS = {
 def render_sidebar(categories: list[str], available_models: list[dict]) -> dict:
     """Render the sidebar with all controls.
 
-    Args:
-        categories: List of API categories for filtering
-        available_models: List of model dicts from Azure AI Foundry
-
     Returns dict with: query, model_id, top_k, category, search_clicked
     """
+    status = llm_status()
     with st.sidebar:
         st.title("API Discovery RAG")
         st.markdown("---")
@@ -35,29 +30,33 @@ def render_sidebar(categories: list[str], available_models: list[dict]) -> dict:
             placeholder="e.g., weather forecast API",
         )
 
-        st.markdown("#### LLM Model")
-
-        # Check Azure availability
-        azure_available, azure_reason = check_azure_availability()
-        if not azure_available:
-            st.warning(f"Azure AI Foundry: {azure_reason}")
-            model_id = None
+        st.markdown("#### LLM")
+        model_id = None
+        if not status["enabled"]:
+            st.info(status["reason"])
+            st.caption("Search and ranking still work without an LLM.")
+            model_id = "retrieval-only"
         elif not available_models:
-            st.warning("No models available from Azure AI Foundry")
-            model_id = None
+            st.warning("No models returned by the configured LLM endpoint.")
+            model_id = status["model"]
+            st.caption(f"Using configured model `{model_id}`")
         else:
-            # Create model options
             model_options = {m["display_name"]: m["model_id"] for m in available_models}
+            default_model = status["model"]
+            labels = list(model_options.keys())
+            default_index = 0
+            for i, label in enumerate(labels):
+                if model_options[label] == default_model:
+                    default_index = i
+                    break
             selected_display_name = st.selectbox(
                 "Select Model",
-                options=list(model_options.keys()),
+                options=labels,
+                index=default_index,
                 label_visibility="collapsed",
             )
             model_id = model_options[selected_display_name]
-
-            # Show availability indicator
-            st.markdown("##### Azure AI Status")
-            st.markdown(f"&nbsp; :green_circle: &nbsp; Connected", unsafe_allow_html=True)
+            st.caption(status["reason"])
             st.caption(f"Model: `{model_id}`")
 
         st.markdown("---")
@@ -75,7 +74,7 @@ def render_sidebar(categories: list[str], available_models: list[dict]) -> dict:
             category = None
 
         st.markdown("---")
-        search_clicked = st.button("Search", type="primary", use_container_width=True)
+        search_clicked = st.button("Search", type="primary", width="stretch")
 
     return {
         "query": query,
@@ -124,7 +123,10 @@ def render_baseline_card(result: BaselineRankedResult) -> None:
             st.markdown(f"**URL:** `{result.url}`")
             st.markdown(f"**API ID:** `{result.api_id}`")
 
-        st.markdown("<hr style='margin:8px 0;border:none;border-top:1px solid #eee;'>", unsafe_allow_html=True)
+        st.markdown(
+            "<hr style='margin:8px 0;border:none;border-top:1px solid #eee;'>",
+            unsafe_allow_html=True,
+        )
 
 
 def render_qos_card(result: QoSRankedResult) -> None:
@@ -141,7 +143,6 @@ def render_qos_card(result: QoSRankedResult) -> None:
         st.markdown(_score_bar(result.topsis_score, "TOPSIS Score"), unsafe_allow_html=True)
         st.markdown(_score_bar(result.similarity_score, "Similarity"), unsafe_allow_html=True)
 
-        # QoS metrics in columns
         c1, c2, c3 = st.columns(3)
         with c1:
             if result.rt_ms is not None:
@@ -167,7 +168,10 @@ def render_qos_card(result: QoSRankedResult) -> None:
             st.markdown(f"**URL:** `{result.url}`")
             st.markdown(f"**API ID:** `{result.api_id}`")
 
-        st.markdown("<hr style='margin:8px 0;border:none;border-top:1px solid #eee;'>", unsafe_allow_html=True)
+        st.markdown(
+            "<hr style='margin:8px 0;border:none;border-top:1px solid #eee;'>",
+            unsafe_allow_html=True,
+        )
 
 
 def render_llm_explanation(explanation: str, model_id: str, mode: str) -> None:
@@ -182,7 +186,12 @@ def render_llm_explanation(explanation: str, model_id: str, mode: str) -> None:
     )
     st.markdown("")
 
-    if explanation.startswith("Error:") or explanation.startswith("LLM") or explanation.startswith("Azure"):
+    warning_prefixes = (
+        "Error:",
+        "LLM",
+        "Error generating",
+    )
+    if explanation.startswith(warning_prefixes):
         st.warning(explanation)
     else:
         st.info(explanation)
@@ -196,20 +205,16 @@ def render_side_by_side(
     model_id: str,
 ) -> None:
     """Main layout: two columns side by side with pagination."""
-    # Pagination settings
     results_per_page = 5
 
-    # Initialize session state for page numbers if not exists
-    if 'baseline_page' not in st.session_state:
+    if "baseline_page" not in st.session_state:
         st.session_state.baseline_page = 0
-    if 'qos_page' not in st.session_state:
+    if "qos_page" not in st.session_state:
         st.session_state.qos_page = 0
 
-    # Calculate total pages
     baseline_total_pages = max(1, (len(baseline_results) + results_per_page - 1) // results_per_page)
     qos_total_pages = max(1, (len(qos_results) + results_per_page - 1) // results_per_page)
 
-    # Ensure page numbers are within bounds
     st.session_state.baseline_page = min(st.session_state.baseline_page, baseline_total_pages - 1)
     st.session_state.qos_page = min(st.session_state.qos_page, qos_total_pages - 1)
 
@@ -220,7 +225,6 @@ def render_side_by_side(
         st.markdown("---")
         st.markdown("#### Ranked by Similarity")
 
-        # Get current page results
         start_idx = st.session_state.baseline_page * results_per_page
         end_idx = start_idx + results_per_page
         page_results = baseline_results[start_idx:end_idx]
@@ -228,21 +232,28 @@ def render_side_by_side(
         for result in page_results:
             render_baseline_card(result)
 
-        # Pagination controls
         if len(baseline_results) > results_per_page:
             st.markdown("---")
             pcol1, pcol2, pcol3 = st.columns([1, 2, 1])
             with pcol1:
-                if st.button("← Prev", key="baseline_prev", disabled=st.session_state.baseline_page == 0):
+                if st.button(
+                    "← Prev",
+                    key="baseline_prev",
+                    disabled=st.session_state.baseline_page == 0,
+                ):
                     st.session_state.baseline_page -= 1
                     st.rerun()
             with pcol2:
                 st.markdown(
                     f'<div style="text-align:center;padding:8px;">Page {st.session_state.baseline_page + 1} of {baseline_total_pages}</div>',
-                    unsafe_allow_html=True
+                    unsafe_allow_html=True,
                 )
             with pcol3:
-                if st.button("Next →", key="baseline_next", disabled=st.session_state.baseline_page >= baseline_total_pages - 1):
+                if st.button(
+                    "Next →",
+                    key="baseline_next",
+                    disabled=st.session_state.baseline_page >= baseline_total_pages - 1,
+                ):
                     st.session_state.baseline_page += 1
                     st.rerun()
 
@@ -251,7 +262,6 @@ def render_side_by_side(
         st.markdown("---")
         st.markdown("#### Ranked by TOPSIS (QoS-Aware)")
 
-        # Get current page results
         start_idx = st.session_state.qos_page * results_per_page
         end_idx = start_idx + results_per_page
         page_results = qos_results[start_idx:end_idx]
@@ -259,30 +269,36 @@ def render_side_by_side(
         for result in page_results:
             render_qos_card(result)
 
-        # Pagination controls
         if len(qos_results) > results_per_page:
             st.markdown("---")
             pcol1, pcol2, pcol3 = st.columns([1, 2, 1])
             with pcol1:
-                if st.button("← Prev", key="qos_prev", disabled=st.session_state.qos_page == 0):
+                if st.button(
+                    "← Prev",
+                    key="qos_prev",
+                    disabled=st.session_state.qos_page == 0,
+                ):
                     st.session_state.qos_page -= 1
                     st.rerun()
             with pcol2:
                 st.markdown(
                     f'<div style="text-align:center;padding:8px;">Page {st.session_state.qos_page + 1} of {qos_total_pages}</div>',
-                    unsafe_allow_html=True
+                    unsafe_allow_html=True,
                 )
             with pcol3:
-                if st.button("Next →", key="qos_next", disabled=st.session_state.qos_page >= qos_total_pages - 1):
+                if st.button(
+                    "Next →",
+                    key="qos_next",
+                    disabled=st.session_state.qos_page >= qos_total_pages - 1,
+                ):
                     st.session_state.qos_page += 1
                     st.rerun()
 
-    # Active LLM indicator
     st.markdown("---")
     st.markdown(
         f'<div style="text-align:center;padding:8px;background:#f8f9fa;'
         f'border-radius:8px;">'
-        f'<strong>Active Model:</strong> {model_id}</div>',
+        f"<strong>Active Model:</strong> {model_id}</div>",
         unsafe_allow_html=True,
     )
 
@@ -297,4 +313,6 @@ def render_error(message: str, context: str = "") -> None:
 
 def render_no_results() -> None:
     """Show a message when no results are found."""
-    st.info("No APIs found matching your query. Try a different search term or remove the category filter.")
+    st.info(
+        "No APIs found matching your query. Try a different search term or remove the category filter."
+    )
