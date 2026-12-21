@@ -3,83 +3,80 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>API Discovery</title>
+  <title>API Discovery RAG</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <p class="eyebrow">API Discovery</p>
-      <h1>Search 5,559 APIs</h1>
-      <p class="lede">Compare similarity ranking with QoS-aware TOPSIS. No API key required.</p>
-    </div>
-    <div id="status" class="status">Loading catalog…</div>
-  </header>
-
-  <form id="search-form" class="search-panel">
-    <label class="grow">
-      Query
-      <input id="query" name="query" type="search" placeholder="weather forecast, payment, send SMS…" required />
+  <aside class="sidebar">
+    <h1>API Discovery RAG</h1>
+    <hr />
+    <label>
+      Search for APIs
+      <input id="query" type="search" placeholder="e.g., weather forecast API" />
+    </label>
+    <h2>LLM</h2>
+    <div id="llm-status" class="info">Checking LLM status…</div>
+    <p class="caption">Search and ranking still work without an LLM.</p>
+    <hr />
+    <label>
+      Number of results (Top-K)
+      <input id="top-k" type="range" min="3" max="50" value="10" />
+      <span id="top-k-value">10</span>
     </label>
     <label>
-      Category
+      Filter by Category
       <select id="category">
-        <option value="">All categories</option>
+        <option value="">All Categories</option>
       </select>
     </label>
-    <label>
-      Top-K
-      <input id="top-k" type="number" min="3" max="50" value="10" />
-    </label>
-    <label>
-      Retrieval
-      <select id="backend">
-        <option value="bm25">BM25</option>
-      </select>
-    </label>
-    <button type="submit">Search</button>
-  </form>
+    <hr />
+    <button id="search" type="button">Search</button>
+  </aside>
 
-  <p id="message" class="message" hidden></p>
+  <main class="main">
+    <h1>API Discovery Dashboard</h1>
+    <p>Search for APIs using natural language. Compare <strong>Baseline</strong> (similarity only) vs <strong>QoS-Aware</strong> (TOPSIS) rankings side by side.</p>
+    <hr />
+    <p id="message" class="message" hidden></p>
 
-  <section id="results" class="results" hidden>
-    <div class="explanations">
-      <article>
-        <h2>Baseline</h2>
-        <p id="baseline-explanation"></p>
-      </article>
-      <article>
-        <h2>QoS-aware</h2>
-        <p id="qos-explanation"></p>
-      </article>
-    </div>
-    <div class="columns">
-      <section>
-        <div class="column-head">
-          <h2>Ranked by similarity</h2>
+    <section id="welcome" class="welcome">
+      <h3>Enter a query in the sidebar to discover APIs</h3>
+      <p>Try queries like: <em>weather forecast</em>, <em>image recognition</em>, <em>payment processing</em>, <em>send SMS messages</em></p>
+    </section>
+
+    <section id="results" hidden>
+      <div class="columns">
+        <section>
+          <h3>Baseline Analysis</h3>
+          <span id="baseline-model" class="pill">Powered by retrieval-only</span>
+          <div id="baseline-explanation" class="info"></div>
+          <hr />
+          <h4>Ranked by Similarity</h4>
+          <div id="baseline-list"></div>
           <div class="pager">
-            <button type="button" id="baseline-prev">Prev</button>
-            <span id="baseline-page">Page 1</span>
-            <button type="button" id="baseline-next">Next</button>
+            <button type="button" id="baseline-prev">← Prev</button>
+            <span id="baseline-page">Page 1 of 1</span>
+            <button type="button" id="baseline-next">Next →</button>
           </div>
-        </div>
-        <div id="baseline-list"></div>
-      </section>
-      <section>
-        <div class="column-head">
-          <h2>Ranked by TOPSIS</h2>
+        </section>
+        <section>
+          <h3>QoS-Aware Analysis</h3>
+          <span id="qos-model" class="pill">Powered by retrieval-only</span>
+          <div id="qos-explanation" class="info"></div>
+          <hr />
+          <h4>Ranked by TOPSIS (QoS-Aware)</h4>
+          <div id="qos-list"></div>
           <div class="pager">
-            <button type="button" id="qos-prev">Prev</button>
-            <span id="qos-page">Page 1</span>
-            <button type="button" id="qos-next">Next</button>
+            <button type="button" id="qos-prev">← Prev</button>
+            <span id="qos-page">Page 1 of 1</span>
+            <button type="button" id="qos-next">Next →</button>
           </div>
-        </div>
-        <div id="qos-list"></div>
-      </section>
-    </div>
-  </section>
-
+        </section>
+      </div>
+      <div id="active-model" class="active-model">Active Model: retrieval-only</div>
+    </section>
+  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>

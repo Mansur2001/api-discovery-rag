@@ -5,7 +5,7 @@ Natural-language API discovery over two JSONL catalogs (`data/api_repo.no_qos.js
 - **Baseline**: retrieval similarity only
 - **QoS-aware**: TOPSIS over latency, throughput, availability, and similarity
 
-A FastAPI service serves both the JSON API and a browser dashboard at `/`. An optional Streamlit UI remains available for local installs. LLM explanations are optional: any OpenAI-compatible server works, and search still runs with no API key.
+A FastAPI service serves both the JSON API and a browser dashboard at `/` that follows the original Streamlit layout: sidebar search, baseline vs QoS columns, result cards, and pagination. The original Streamlit UI remains available locally with `streamlit run streamlit_app.py`. LLM explanations are optional: any OpenAI-compatible server works, and search still runs with no API key.
 
 ## Architecture
 

@@ -11,7 +11,8 @@ def test_dashboard_health_categories_and_search(discovery_service):
 
         dashboard = client.get("/")
         assert dashboard.status_code == 200
-        assert "API Discovery" in dashboard.text
+        assert "API Discovery Dashboard" in dashboard.text
+        assert "Search for APIs" in dashboard.text
         assert "/static/app.js" in dashboard.text
 
         css = client.get("/static/styles.css")
