@@ -47,6 +47,9 @@ LOCAL_DUMMY_API_KEY = "not-needed"
 # Optional: Streamlit can call the FastAPI service instead of embedding locally
 API_BASE_URL = os.getenv("API_BASE_URL", "").rstrip("/")
 
+# Hosted default is BM25. Set RETRIEVAL_BACKEND=chroma when local extras are installed.
+DEFAULT_RETRIEVAL_BACKEND = os.getenv("RETRIEVAL_BACKEND", "bm25")
+
 
 def get_env(key: str, default: str = "") -> str:
     """Read an environment variable, then Streamlit secrets if already imported."""
