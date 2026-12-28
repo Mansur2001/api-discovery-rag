@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from config import LLMSettings, get_llm_settings
+from config import LLMSettings, get_llm_settings, is_azure_endpoint
 
 
 class LLMError(Exception):
@@ -80,10 +80,13 @@ class OpenAICompatibleProvider:
         return self._model_id
 
     def _headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
+        if is_azure_endpoint(self._base_url):
+            headers["api-key"] = self._api_key
+        return headers
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         url = f"{self._base_url}{path}"

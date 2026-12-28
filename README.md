@@ -76,6 +76,19 @@ LLM_MODEL=llama3.2
 
 llama.cpp server: `LLM_BASE_URL=http://localhost:8080/v1`. LM Studio: `http://localhost:1234/v1`.
 
+## Azure OpenAI
+
+Azure OpenAI and Azure AI Foundry work through the current OpenAI-compatible v1 API. Use the deployment name as the model.
+
+```env
+LLM_MODE=auto
+AZURE_OPENAI_ENDPOINT=https://YOUR-RESOURCE.openai.azure.com
+AZURE_OPENAI_API_KEY=...
+AZURE_OPENAI_DEPLOYMENT=gpt-4o-mini
+```
+
+The app sends the key as both `api-key` and `Authorization: Bearer`. Search and ranking still work if these values are missing.
+
 ## Cloud OpenAI-compatible APIs
 
 ```env

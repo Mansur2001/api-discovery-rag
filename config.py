@@ -68,11 +68,31 @@ def get_env(key: str, default: str = "") -> str:
     return default
 
 
+def is_azure_endpoint(url: str) -> bool:
+    """Return True when the URL points at Azure OpenAI or Azure AI Foundry."""
+    lowered = url.strip().lower()
+    return any(
+        marker in lowered
+        for marker in (
+            "openai.azure.com",
+            "services.ai.azure.com",
+            "cognitiveservices.azure.com",
+        )
+    )
+
+
 def normalize_base_url(url: str) -> str:
-    """Ensure an OpenAI-compatible base URL ends with /v1."""
+    """Normalize OpenAI-compatible and Azure OpenAI v1 base URLs."""
     cleaned = url.strip().rstrip("/")
     if not cleaned:
         return ""
+    if is_azure_endpoint(cleaned):
+        if cleaned.endswith("/openai/v1"):
+            return cleaned
+        if cleaned.endswith("/openai"):
+            return f"{cleaned}/v1"
+        cleaned = cleaned.removesuffix("/v1")
+        return f"{cleaned}/openai/v1"
     if cleaned.endswith("/v1"):
         return cleaned
     return f"{cleaned}/v1"
@@ -100,6 +120,13 @@ def get_llm_settings() -> LLMSettings:
     - on: require a configured endpoint or API key; otherwise stay retrieval-only.
     """
     mode = (get_env("LLM_MODE", "auto") or "auto").strip().lower()
+    azure_endpoint = get_env("AZURE_OPENAI_ENDPOINT") or get_env("AZURE_AI_ENDPOINT")
+    azure_key = get_env("AZURE_OPENAI_API_KEY") or get_env("AZURE_AI_KEY")
+    azure_deployment = (
+        get_env("AZURE_OPENAI_DEPLOYMENT")
+        or get_env("LLM_MODEL", DEFAULT_LLM_MODEL)
+        or DEFAULT_LLM_MODEL
+    )
     base_url = get_env("LLM_BASE_URL", "")
     api_key = get_env("LLM_API_KEY") or get_env("OPENAI_API_KEY")
     model = get_env("LLM_MODEL", DEFAULT_LLM_MODEL) or DEFAULT_LLM_MODEL
@@ -117,6 +144,30 @@ def get_llm_settings() -> LLMSettings:
             model=model,
             timeout=timeout,
             reason="LLM generation disabled (LLM_MODE=off). Retrieval-only mode is active.",
+        )
+
+    if azure_endpoint and azure_key:
+        resolved_url = normalize_base_url(azure_endpoint)
+        return LLMSettings(
+            enabled=True,
+            base_url=resolved_url,
+            api_key=azure_key,
+            model=azure_deployment,
+            timeout=timeout,
+            reason=f"Using Azure OpenAI endpoint {resolved_url}",
+        )
+
+    if azure_endpoint and not azure_key:
+        return LLMSettings(
+            enabled=False,
+            base_url="",
+            api_key="",
+            model=azure_deployment,
+            timeout=timeout,
+            reason=(
+                "AZURE_OPENAI_ENDPOINT is set, but AZURE_OPENAI_API_KEY is missing. "
+                "Retrieval-only mode is active."
+            ),
         )
 
     if base_url:
