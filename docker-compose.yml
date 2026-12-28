@@ -13,19 +13,19 @@ services:
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
       LLM_API_KEY: ${LLM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      CHROMA_PERSIST_DIR: /app/chroma_db
-    volumes:
-      - chroma_data:/app/chroma_db
+      RETRIEVAL_BACKEND: ${RETRIEVAL_BACKEND:-bm25}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 15s
       timeout: 10s
-      retries: 20
-      start_period: 180s
+      retries: 10
+      start_period: 30s
 
   dashboard:
-    build: .
-    command: streamlit run app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    command: streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
     ports:
       - "8501:8501"
     env_file:
@@ -41,6 +41,3 @@ services:
     depends_on:
       api:
         condition: service_healthy
-
-volumes:
-  chroma_data:

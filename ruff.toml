@@ -1,0 +1,5 @@
+target-version = "py311"
+exclude = [".venv", "chroma_db"]
+
+[lint]
+ignore = ["BLE001", "S110"]

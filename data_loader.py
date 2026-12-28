@@ -3,14 +3,13 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
 class QoSMetrics:
-    rt_ms: Optional[float] = None
-    tp_rps: Optional[float] = None
-    availability: Optional[float] = None
+    rt_ms: float | None = None
+    tp_rps: float | None = None
+    availability: float | None = None
     valid_qos: bool = False
 
 
@@ -24,7 +23,7 @@ class APIRecord:
     url: str
     file: str
     tool: str
-    qos: Optional[QoSMetrics] = None
+    qos: QoSMetrics | None = None
     embedding_text: str = ""
 
 

@@ -18,6 +18,7 @@ def test_pipeline_health(discovery_service):
     health = discovery_service.health()
     assert health["dataset_size"] == 4
     assert health["indexed_apis"] == 4
+    assert health["retrieval_backend"] == "bm25"
 
 
 def test_pipeline_uses_mocked_llm(discovery_service, monkeypatch):

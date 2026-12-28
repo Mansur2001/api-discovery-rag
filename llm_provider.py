@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 
-from config import LLMSettings, get_llm_settings
+from config import LLMSettings, get_llm_settings, is_azure_endpoint
 
 
 class LLMError(Exception):
@@ -63,7 +63,7 @@ class OpenAICompatibleProvider:
         base_url: str,
         api_key: str,
         timeout: float = 60.0,
-        client: Optional[httpx.Client] = None,
+        client: httpx.Client | None = None,
     ):
         if not base_url:
             raise LLMAuthError("LLM base URL is not set")
@@ -80,10 +80,13 @@ class OpenAICompatibleProvider:
         return self._model_id
 
     def _headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
+        if is_azure_endpoint(self._base_url):
+            headers["api-key"] = self._api_key
+        return headers
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         url = f"{self._base_url}{path}"
@@ -190,9 +193,9 @@ def _extract_message_content(result: dict[str, Any]) -> str:
 
 
 def get_provider(
-    model_id: Optional[str] = None,
-    settings: Optional[LLMSettings] = None,
-    client: Optional[httpx.Client] = None,
+    model_id: str | None = None,
+    settings: LLMSettings | None = None,
+    client: httpx.Client | None = None,
 ) -> RetrievalOnlyProvider | OpenAICompatibleProvider:
     """Factory: return an OpenAI-compatible provider or the retrieval-only fallback."""
     resolved = settings or get_llm_settings()

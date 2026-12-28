@@ -19,11 +19,26 @@ def test_normalize_base_url_appends_v1():
     assert normalize_base_url("http://localhost:8080/v1/") == "http://localhost:8080/v1"
 
 
+def test_normalize_azure_base_url_uses_openai_v1():
+    assert (
+        normalize_base_url("https://demo.openai.azure.com")
+        == "https://demo.openai.azure.com/openai/v1"
+    )
+    assert (
+        normalize_base_url("https://demo.openai.azure.com/openai/v1/")
+        == "https://demo.openai.azure.com/openai/v1"
+    )
+
+
 def test_auto_mode_without_credentials_is_retrieval_only(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "auto")
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("AZURE_AI_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_AI_KEY", raising=False)
     settings = get_llm_settings()
     assert settings.enabled is False
     provider = get_provider(settings=settings)
@@ -41,6 +56,58 @@ def test_local_base_url_enables_provider_without_real_key(monkeypatch):
     assert settings.base_url == "http://localhost:11434/v1"
     assert settings.api_key == "not-needed"
     assert settings.model == "llama3.2"
+
+
+def test_azure_endpoint_and_key_enable_azure_provider(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "auto")
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://demo.openai.azure.com")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-test-key")
+    monkeypatch.setenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o-mini")
+    settings = get_llm_settings()
+    assert settings.enabled is True
+    assert settings.base_url == "https://demo.openai.azure.com/openai/v1"
+    assert settings.api_key == "azure-test-key"
+    assert settings.model == "gpt-4o-mini"
+    assert "Azure OpenAI" in settings.reason
+
+
+def test_azure_endpoint_without_key_stays_retrieval_only(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "auto")
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://demo.openai.azure.com")
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("AZURE_AI_KEY", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    settings = get_llm_settings()
+    assert settings.enabled is False
+    assert "AZURE_OPENAI_API_KEY" in settings.reason
+
+
+def test_azure_provider_sends_api_key_header():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["api_key"] = request.headers.get("api-key")
+        seen["authorization"] = request.headers.get("authorization")
+        seen["path"] = request.url.path
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Azure explanation"}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        model_id="gpt-4o-mini",
+        base_url="https://demo.openai.azure.com/openai/v1",
+        api_key="azure-test-key",
+        client=client,
+    )
+    assert provider.generate("explain") == "Azure explanation"
+    assert seen["api_key"] == "azure-test-key"
+    assert seen["authorization"] == "Bearer azure-test-key"
+    assert seen["path"].endswith("/chat/completions")
 
 
 def test_openai_key_uses_cloud_default(monkeypatch):

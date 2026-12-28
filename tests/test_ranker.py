@@ -1,11 +1,8 @@
 """Tests for baseline ranking and TOPSIS QoS ranking."""
 
-import numpy as np
-
-from data_loader import parse_records
-from ranker import _topsis_score, rank_baseline, rank_qos_aware
-from vector_store import RetrievalResult
 from config import TOPSIS_COST_CRITERIA, TOPSIS_WEIGHTS
+from ranker import _topsis_score, rank_baseline, rank_qos_aware
+from retrieval import RetrievalResult
 
 
 def test_rank_baseline_preserves_similarity_order(sample_records):
@@ -46,23 +43,16 @@ def test_rank_qos_imputes_missing_metrics(sample_records):
 
 
 def test_topsis_single_row_scores_one():
-    matrix = np.array([[10.0, 5.0, 0.9, 0.8]])
-    weights = np.array([0.25, 0.25, 0.30, 0.20])
-    is_cost = np.array([True, False, False, False])
-    scores = _topsis_score(matrix, weights, is_cost)
-    assert scores.tolist() == [1.0]
+    scores = _topsis_score([[10.0, 5.0, 0.9, 0.8]], [0.25, 0.25, 0.30, 0.20], [True, False, False, False])
+    assert scores == [1.0]
 
 
 def test_topsis_cost_criterion_prefers_lower_latency():
-    matrix = np.array(
-        [
-            [10.0, 10.0, 0.9, 0.8],
-            [90.0, 10.0, 0.9, 0.8],
-        ]
-    )
-    weights = np.array([0.25, 0.25, 0.30, 0.20])
-    is_cost = np.array([True, False, False, False])
-    scores = _topsis_score(matrix, weights, is_cost)
+    matrix = [
+        [10.0, 10.0, 0.9, 0.8],
+        [90.0, 10.0, 0.9, 0.8],
+    ]
+    scores = _topsis_score(matrix, [0.25, 0.25, 0.30, 0.20], [True, False, False, False])
     assert scores[0] > scores[1]
 
 
