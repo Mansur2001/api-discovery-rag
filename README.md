@@ -89,6 +89,16 @@ AZURE_OPENAI_DEPLOYMENT=gpt-4o-mini
 
 The app sends the key as both `api-key` and `Authorization: Bearer`. Search and ranking still work if these values are missing.
 
+## Vercel AI Gateway
+
+The connected Vercel account can issue an AI Gateway key. The app calls the OpenAI-compatible endpoint at `https://ai-gateway.vercel.sh/v1`.
+
+```env
+LLM_MODE=auto
+AI_GATEWAY_API_KEY=...
+LLM_MODEL=openai/gpt-4o-mini
+```
+
 ## Cloud OpenAI-compatible APIs
 
 ```env
@@ -118,4 +128,4 @@ The suite covers data loading, BM25 retrieval, optional Chroma retrieval, rankin
 
 ## Configuration
 
-See `.env.example`. Important switches: `LLM_MODE`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` / `OPENAI_API_KEY`, `RETRIEVAL_BACKEND`, and optional `API_BASE_URL`.
+See `.env.example`. Important switches: `LLM_MODE`, `AI_GATEWAY_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` / `OPENAI_API_KEY`, `RETRIEVAL_BACKEND`, and optional `API_BASE_URL`.

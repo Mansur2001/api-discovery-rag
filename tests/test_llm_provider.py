@@ -39,6 +39,7 @@ def test_auto_mode_without_credentials_is_retrieval_only(monkeypatch):
     monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("AZURE_AI_ENDPOINT", raising=False)
     monkeypatch.delenv("AZURE_AI_KEY", raising=False)
+    monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
     settings = get_llm_settings()
     assert settings.enabled is False
     provider = get_provider(settings=settings)
@@ -58,9 +59,25 @@ def test_local_base_url_enables_provider_without_real_key(monkeypatch):
     assert settings.model == "llama3.2"
 
 
+def test_ai_gateway_key_uses_vercel_gateway(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "auto")
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("AI_GATEWAY_API_KEY", "gateway-test-key")
+    settings = get_llm_settings()
+    assert settings.enabled is True
+    assert settings.base_url == "https://ai-gateway.vercel.sh/v1"
+    assert settings.api_key == "gateway-test-key"
+    assert settings.model == "openai/gpt-4o-mini"
+    assert "Vercel AI Gateway" in settings.reason
+
+
 def test_azure_endpoint_and_key_enable_azure_provider(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "auto")
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://demo.openai.azure.com")
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-test-key")
     monkeypatch.setenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o-mini")
