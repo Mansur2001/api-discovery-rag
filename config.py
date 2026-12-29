@@ -40,7 +40,9 @@ TOPSIS_COST_CRITERIA = {"rt_ms"}
 
 # OpenAI-compatible LLM defaults
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_AI_GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh/v1"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
+DEFAULT_AI_GATEWAY_MODEL = "openai/gpt-4o-mini"
 DEFAULT_LLM_TIMEOUT = 60.0
 LOCAL_DUMMY_API_KEY = "not-needed"
 
@@ -127,6 +129,7 @@ def get_llm_settings() -> LLMSettings:
         or get_env("LLM_MODEL", DEFAULT_LLM_MODEL)
         or DEFAULT_LLM_MODEL
     )
+    gateway_key = get_env("AI_GATEWAY_API_KEY")
     base_url = get_env("LLM_BASE_URL", "")
     api_key = get_env("LLM_API_KEY") or get_env("OPENAI_API_KEY")
     model = get_env("LLM_MODEL", DEFAULT_LLM_MODEL) or DEFAULT_LLM_MODEL
@@ -144,6 +147,17 @@ def get_llm_settings() -> LLMSettings:
             model=model,
             timeout=timeout,
             reason="LLM generation disabled (LLM_MODE=off). Retrieval-only mode is active.",
+        )
+
+    if gateway_key:
+        gateway_model = get_env("LLM_MODEL") or DEFAULT_AI_GATEWAY_MODEL
+        return LLMSettings(
+            enabled=True,
+            base_url=DEFAULT_AI_GATEWAY_BASE_URL,
+            api_key=gateway_key,
+            model=gateway_model,
+            timeout=timeout,
+            reason=f"Using Vercel AI Gateway model {gateway_model}",
         )
 
     if azure_endpoint and azure_key:
